@@ -54,6 +54,7 @@ const (
 // prefix also matches one byte into a DCS-wrapped sequence, and testing raw
 // first would consume the wrapped one at the wrong offset.
 var oscPrefixes = [][]byte{
+	[]byte(statusPrefixDCS), []byte(statusPrefix),
 	[]byte(tabbyOSCPrefixDCS),
 	[]byte(tabbyCWDPrefixDCS),
 	[]byte(tabbyOSCPrefix),
@@ -79,7 +80,14 @@ var oscKeepTail = func() int {
 // tabby OSC 7700 sequence it finds. Runs until stdin closes, which happens when
 // the pane exits.
 func doOSCHandler() {
-	scanOSCStream(os.Stdin, applyOSCPayload)
+	forward := newBellForwarder(os.Getenv("TABBY_OSC7501_RING"))
+	scanOSCStream(os.Stdin, func(prefix, payload string) {
+		if prefix == statusPrefix {
+			forward(payload)
+			return
+		}
+		applyOSCPayload(prefix, payload)
+	})
 }
 
 // applyOSCPayload dispatches on which prefix the payload followed.
@@ -145,6 +153,19 @@ func consumeOSC(window []byte, apply func(prefix, payload string)) []byte {
 		// apply a payload of junk AND eat the real sequence inside it.
 		end := bytes.IndexByte(rest, '\x07')
 		esc := bytes.IndexByte(rest, '\x1b')
+		if string(prefix) == statusPrefix && esc >= 0 && (end < 0 || esc < end) {
+			// OSC 7501 also uses ST. Keep a trailing ESC until the next read.
+			if esc+1 == len(rest) && esc <= oscMaxPending {
+				return window[at:]
+			}
+			if esc+1 < len(rest) && rest[esc+1] == '\\' {
+				if esc <= oscMaxPending {
+					apply(statusPrefix, string(rest[:esc]))
+				}
+				window = rest[esc+2:]
+				continue
+			}
+		}
 		if esc >= 0 && (end < 0 || esc < end) {
 			window = rest[esc:]
 			continue

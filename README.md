@@ -190,3 +190,24 @@ build and test setup.
 ## License
 
 MIT. See LICENSE.
+
+### Optional Blink Bell reader for ClawChat
+
+For a trusted pane already piped to Tabby's OSC handler, opt in from that pane:
+```sh
+tmux pipe-pane -t "$TMUX_PANE" "exec env TMUX_PANE=$TMUX_PANE TABBY_OSC7501_RING=/absolute/path/to/ring /absolute/path/to/tabby hook osc-handler"
+tmux set-option -p -t "$TMUX_PANE" @osc7501_bell on
+```
+Replace the paths with trusted absolute paths without shell metacharacters.
+This replaces the pane's existing pipe; do not replace another plugin's reader.
+The setting is per pane, not per session. To disable, unset the option with
+`tmux set-option -pu -t "$TMUX_PANE" @osc7501_bell` and restore the ordinary
+Tabby pipe without TABBY_OSC7501_RING.
+
+The reader accepts raw OSC 7501 ClawChat completions (ST or BEL terminated),
+not tmux passthrough copies. Normal Tabby OSC 7700 indicators still work.
+Any program printing to this pane can impersonate ClawChat. Only enable this
+on a trusted pane: decoded previews are passed as arguments to ring and may
+appear in process listings and lock-screen notifications. Delivery is best
+effort, limited to one send per second with four queued items; excess reports
+are dropped. Without a configured absolute executable, forwarding is off.
